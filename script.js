@@ -367,7 +367,7 @@ function renderInsights(m, inc, exp) {
     '<div class="card ins"><span>Savings goals</span>' + (data.goals.length ? '<b>' + Math.round(sv / tg * 100) + '% funded</b><div class="bar"><i style="width:' + sv / tg * 100 + '%"></i></div><small>' + fmt(sv) + ' of ' + fmt(tg) + ' · <button class="link" data-go="goals">Manage</button></small>' : '<b>No goals yet</b><small>Start saving toward something. <button class="link" data-go="goals">Create a goal</button></small>') + '</div>';
 }
 
-/* ---------- insights assistant (rule-based, not AI) ---------- */
+/* ---------- insights assistant (Gemini via /api/chat; rule-based engine kept as offline fallback) ---------- */
 var chat = [];
 var SYN = { Food: ['food', 'eat', 'meal', 'canteen', 'mess', 'grocer', 'snack', 'lunch', 'dinner'], Transport: ['transport', 'travel', 'metro', 'bus', 'commute', 'fuel', 'cab'], Rent: ['rent', 'hostel'], Shopping: ['shopping', 'clothes', 'shop'], Education: ['education', 'course', 'books', 'tuition', 'study'], Entertainment: ['entertainment', 'movie', 'fun'], Health: ['health', 'medic', 'pharmacy'], Bills: ['bills', 'bill', 'recharge'] };
 var CHIPS = ['Where am I spending the most?', 'How much did I spend on food?', 'Am I exceeding my budget?', 'How can I save ₹2,000 next month?', 'Analyse my monthly spending', 'How are my savings goals doing?'];
@@ -470,24 +470,121 @@ function answer(q) {
   }
   return 'I did not understand that. I am a rule-based assistant, so I only handle questions about:<ul><li>top spending categories</li><li>spending in one category, e.g. food or transport</li><li>budget status</li><li>saving a target amount</li><li>monthly analysis and balance</li><li>savings goals</li></ul>Try one of the suggested questions.';
 }
+var busy = false;
+var AI_TAG = 'AI-generated from your saved data · not financial advice';
+function inlineMd(t) { return t.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>'); }
+/* Escapes first, then applies a tiny markdown subset (bold, bullet and numbered lists, paragraphs). */
+function mdLite(text) {
+  var out = [], open = null, m;
+  function close() { if (open) { out.push('</' + open + '>'); open = null; } }
+  function item(kind, body) { if (open !== kind) { close(); out.push('<' + kind + '>'); open = kind; } out.push('<li>' + inlineMd(body) + '</li>'); }
+  esc(String(text)).split(/\r?\n/).forEach(function (line) {
+    var l = line.trim();
+    if (!l) { close(); return; }
+    if ((m = l.match(/^[-*•]\s+(.*)$/))) return item('ul', m[1]);
+    if ((m = l.match(/^\d+[.)]\s+(.*)$/))) return item('ol', m[1]);
+    close();
+    if ((m = l.match(/^#{1,6}\s+(.*)$/))) l = '**' + m[1].replace(/\*\*/g, '') + '**';
+    out.push('<p>' + inlineMd(l) + '</p>');
+  });
+  close();
+  return out.join('');
+}
 function renderChat() {
   var log = $('chatLog');
   log.innerHTML = chat.map(function (m) {
-    return m.who === 'u' ? '<div class="msg u"><div class="bub">' + esc(m.t) + '</div></div>'
-      : '<div class="msg b"><div class="av">✦</div><div class="bub">' + m.t + '<small class="tag">Automated analysis of your saved data</small></div></div>';
+    if (m.who === 'u') return '<div class="msg u"><div class="bub">' + esc(m.t) + '</div></div>';
+    if (m.loading) return '<div class="msg b"><div class="av">✦</div><div class="bub"><span class="typing" role="status" aria-label="Assistant is thinking"><i></i><i></i><i></i></span></div></div>';
+    var tag = m.tag !== undefined ? m.tag : AI_TAG;
+    return '<div class="msg b"><div class="av">✦</div><div class="bub">' + m.t + (tag ? '<small class="tag">' + tag + '</small>' : '') + '</div></div>';
   }).join('');
   log.scrollTop = log.scrollHeight;
 }
 function renderAssistant() {
-  if (!chat.length) chat.push({ who: 'b', t: 'Hello! I am an automated insights assistant, not an AI model. I calculate answers from your transactions, budgets and goals using JavaScript.' + (data.tx.length ? ' Pick a suggested question or type your own.' : ' You have no data yet, so add a few transactions or try demo mode first.') });
+  if (!chat.length) chat.push({ who: 'b', tag: '', t: 'Hello! I am your AI budgeting assistant, powered by Google Gemini. I answer using a summary of your transactions, budgets and goals.' + (data.tx.length ? ' Pick a suggested question or ask me anything in your own words.' : ' You have no data yet, so add a few transactions or try demo mode first.') });
   $('chips').innerHTML = CHIPS.map(function (c) { return '<button type="button" data-ask="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
   renderChat();
 }
+
+/* Compact financial summary sent with each question. Only totals, budgets, goals and the 15 latest
+   transactions are included; no name, email or account details exist in this app's data. */
+function r2(n) { return Math.round((n || 0) * 100) / 100; }
+function aiContext() {
+  var now = new Date(), m = monthKey(now), pm = lastMonths(2)[0], months = lastMonths(6);
+  var inc = sum(ofMonth(m, 'income')), exp = sum(ofMonth(m, 'expense'));
+  var bal = sum(data.tx.filter(function (t) { return t.type === 'income'; })) - sum(data.tx.filter(function (t) { return t.type === 'expense'; }));
+  function catMap(k) { var o = {}; catTotals(k).forEach(function (c) { o[c[0]] = r2(c[1]); }); return o; }
+  return {
+    today: isoDate(now),
+    currentMonth: m,
+    thisMonth: { income: r2(inc), expenses: r2(exp), savings: r2(inc - exp), dayOfMonth: now.getDate(), daysInMonth: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() },
+    availableBalance: r2(bal),
+    categoryExpensesThisMonth: catMap(m),
+    categoryExpensesPreviousMonth: catMap(pm),
+    monthlyTotals: months.map(function (k) { return { month: k, income: r2(sum(ofMonth(k, 'income'))), expenses: r2(sum(ofMonth(k, 'expense'))) }; }),
+    budgets: data.budgets.filter(function (x) { return months.indexOf(x.month) > -1; }).map(function (x) {
+      var s = spentFor(x); return { month: x.month, category: x.category, limit: r2(x.limit), spent: r2(s), percentUsed: Math.round(s / x.limit * 100) };
+    }),
+    savingsGoals: data.goals.map(function (g) {
+      var i = goalInfo(g); return { name: g.name, target: r2(g.target), saved: r2(g.saved), remaining: r2(i.left), deadline: g.deadline, daysLeft: i.days, requiredPerMonth: i.done ? 0 : Math.ceil(i.need) };
+    }),
+    recentTransactions: sorted(data.tx).slice(0, 15).map(function (t) {
+      return { date: t.date, type: t.type, category: t.category, amount: r2(t.amount), description: String(t.desc).slice(0, 40) };
+    })
+  };
+}
+function aiHistory() {
+  return chat.filter(function (x) { return x.raw && !x.loading; }).slice(-6).map(function (x) {
+    return { role: x.who === 'u' ? 'user' : 'assistant', text: String(x.raw).slice(0, 1500) };
+  });
+}
+function callAI(q, history) {
+  return new Promise(function (resolve, reject) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 35000);
+    fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q, history: history, context: aiContext() }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        clearTimeout(timer);
+        var j = null; try { j = JSON.parse(txt); } catch (e) {}
+        if (res.ok && j && typeof j.reply === 'string' && j.reply) return resolve(j.reply);
+        var err = new Error(j && j.error && j.error.message ? j.error.message : res.status === 404 ? 'The AI service is not available on this page (the /api/chat endpoint was not found).' : 'The AI service returned an unexpected response.');
+        err.status = res.status; reject(err);
+      });
+    }, function (e) {
+      clearTimeout(timer);
+      reject(new Error(e && e.name === 'AbortError' ? 'The AI took too long to respond. Please try again.' : 'Could not reach the AI service. Check your internet connection and try again.'));
+    });
+  });
+}
+function fallbackAnswer(q) { var a = answer(q); return /^I did not understand/.test(a) ? '' : a; }
+function setBusy(v) {
+  busy = v;
+  $('chatInput').disabled = v;
+  $('chatForm').querySelector('button').disabled = v;
+  $('chatForm').classList.toggle('busy', v);
+  if (!v && current() === 'assistant') $('chatInput').focus();
+}
 function ask(q) {
-  q = q.trim(); if (!q) return;
+  q = q.trim(); if (!q || busy) return;
   if (current() !== 'assistant') go('assistant');
-  chat.push({ who: 'u', t: q }, { who: 'b', t: answer(q) });
-  renderChat(); $('chatInput').value = '';
+  var thread = chat, history = aiHistory();
+  var pending = { who: 'b', loading: true };
+  thread.push({ who: 'u', t: q, raw: q }, pending);
+  setBusy(true); renderChat(); $('chatInput').value = '';
+  callAI(q, history).then(function (reply) {
+    pending.loading = false; pending.t = mdLite(reply); pending.raw = reply;
+  }, function (err) {
+    var fb = fallbackAnswer(q);
+    pending.loading = false;
+    pending.t = '<p>' + esc(err.message) + '</p>' + (fb ? '<p>Here is a basic calculation from your saved data instead:</p>' + fb : '');
+    pending.tag = fb ? 'Basic automated answer · AI unavailable' : '';
+  }).then(function () {
+    if (chat === thread) { setBusy(false); renderChat(); } else { setBusy(false); }
+  });
 }
 $('chatForm').addEventListener('submit', function (e) { e.preventDefault(); ask($('chatInput').value); });
 

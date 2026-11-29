@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaisaPilot AI – Student Finance Manager</title>
+<meta name="description" content="PaisaPilot AI: a student finance manager with budgets, savings goals, analytics and an automated insights assistant. Data stays in your browser.">
+<meta name="theme-color" content="#101827">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%2310B981%27/%3E%3Ctext x=%2732%27 y=%2746%27 font-size=%2740%27 font-weight=%27700%27 text-anchor=%27middle%27 fill=%27%23101827%27%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<noscript><div class="banner" style="margin:16px">PaisaPilot AI needs JavaScript enabled to run.</div></noscript>
+<aside class="sidebar">
+  <div class="brand"><span class="logo">₹</span><div><b>PaisaPilot AI</b><small>Student finance</small></div></div>
+  <nav id="nav">
+    <button data-view="dashboard" class="active"><i>▦</i><span>Dashboard</span></button>
+    <button data-view="transactions"><i>⇄</i><span>Transactions</span></button>
+    <button data-view="budgets"><i>%</i><span>Budgets</span></button>
+    <button data-view="goals"><i>◎</i><span>Goals</span></button>
+    <button data-view="analytics"><i>↗</i><span>Analytics</span></button>
+    <button data-view="assistant"><i>✦</i><span>Assistant</span></button>
+  </nav>
+  <div class="demo-box">
+    <small id="modeLabel">Your personal records</small>
+    <button id="demoToggle" class="btn ghost">Try demo mode</button>
+  </div>
+</aside>
+
+<main>
+  <div id="demoBanner" class="banner" hidden>Demo mode: sample data only. Your personal records are untouched.</div>
+  <header class="top">
+    <h1 id="title">Dashboard</h1>
+    <div class="row"><button class="btn ghost mdemo" id="demoTop">Demo</button><button class="btn" id="addTx">+ Add transaction</button></div>
+  </header>
+
+  <section id="dashboard" class="view active">
+    <div class="stats">
+      <div class="card stat dark"><span>Total balance</span><b id="sBalance">₹0</b></div>
+      <div class="card stat"><span>Income this month</span><b id="sIncome" class="pos">₹0</b></div>
+      <div class="card stat"><span>Expenses this month</span><b id="sExpense" class="neg">₹0</b></div>
+      <div class="card stat"><span>Savings this month</span><b id="sSavings">₹0</b></div>
+    </div>
+    <div class="grid3" id="dashInsights"></div>
+    <div id="dashAlerts"></div>
+    <div class="grid2">
+      <div class="card"><h3>Monthly expenses</h3><div class="chartbox"><canvas id="cMonthly"></canvas></div></div>
+      <div class="card"><h3>Spending by category (this month)</h3><div class="chartbox"><canvas id="cCategory"></canvas></div></div>
+    </div>
+    <div class="card"><div class="row between"><h3>Recent transactions</h3><button class="link" data-go="transactions">View all</button></div><div id="recent"></div></div>
+  </section>
+
+  <section id="transactions" class="view">
+    <div class="card filters">
+      <input id="fSearch" type="search" placeholder="Search description or category">
+      <select id="fType"><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option></select>
+      <select id="fCat"><option value="">All categories</option></select>
+      <input id="fMonth" type="month" title="Filter by month">
+      <button class="btn ghost" id="fClear">Clear</button>
+    </div>
+    <div class="card"><div id="txList"></div></div>
+  </section>
+
+  <section id="budgets" class="view">
+    <div class="card">
+      <h3>Set a monthly budget</h3>
+      <form id="budgetForm" class="bform">
+        <label>Month<input type="month" id="bMonth" required></label>
+        <label>Category<select id="bCat" required></select></label>
+        <label>Limit (₹)<input type="number" id="bLimit" min="1" step="1" required placeholder="e.g. 3000"></label>
+        <button class="btn" type="submit">Save budget</button>
+      </form>
+      <small class="muted">Saving a budget for a month and category that already exists updates its limit.</small>
+    </div>
+    <div id="budgetAlerts"></div>
+    <div id="budgetList" class="grid2"></div>
+  </section>
+
+  <section id="analytics" class="view">
+    <div class="card filters"><label class="inl">Category month <input type="month" id="aMonth"></label></div>
+    <div class="grid2">
+      <div class="card"><h3>Income vs expenses (6 months)</h3><div class="chartbox"><canvas id="aIE"></canvas></div></div>
+      <div class="card"><h3>Category-wise spending</h3><div class="chartbox"><canvas id="aCat"></canvas></div></div>
+    </div>
+    <div class="card"><h3>Spending &amp; savings trend</h3><div class="chartbox tall"><canvas id="aTrend"></canvas></div></div>
+  </section>
+  <section id="goals" class="view">
+    <div class="card">
+      <h3 id="gFormTitle">Create a savings goal</h3>
+      <form id="goalForm" class="bform gform">
+        <label>Goal name<input id="gName" required maxlength="60" placeholder="e.g. New laptop"></label>
+        <label>Target (₹)<input type="number" id="gTarget" min="1" step="1" required></label>
+        <label>Saved so far (₹)<input type="number" id="gSaved" min="0" step="1" placeholder="0"></label>
+        <label>Deadline<input type="date" id="gDate" required></label>
+        <button class="btn" type="submit" id="gSave">Save goal</button>
+      </form>
+      <small class="muted">Use "Add" or "Set total" on a goal card to update how much you have saved.</small>
+    </div>
+    <div id="goalSummary"></div>
+    <div id="goalList" class="grid2"></div>
+  </section>
+
+  <section id="assistant" class="view">
+    <div class="card chat">
+      <div class="chat-head"><div class="av">✦</div><div><b>Insights Assistant</b><small>Automated analysis · rule-based, not an AI model</small></div></div>
+      <div class="notice">Answers are calculated by JavaScript from your own transactions, budgets and goals, inside this browser. Nothing is sent anywhere and no API keys are used. It understands common questions, not free-form conversation.</div>
+      <div id="chatLog" class="chatlog"></div>
+      <div id="chips" class="chips"></div>
+      <form id="chatForm" class="chatform"><input id="chatInput" placeholder="Ask about your spending, budgets or goals" autocomplete="off" maxlength="200"><button class="btn" type="submit">Send</button></form>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal">
+  <form class="card" id="txForm">
+    <div class="row between"><h3 id="mTitle">Add transaction</h3><button type="button" class="link" id="mClose">✕</button></div>
+    <div class="seg">
+      <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+      <label><input type="radio" name="type" value="income"><span>Income</span></label>
+    </div>
+    <label>Description<input id="tDesc" required maxlength="80" placeholder="e.g. Canteen lunch"></label>
+    <label>Amount (₹)<input id="tAmt" type="number" min="0.01" step="0.01" required></label>
+    <label>Category<select id="tCat" required></select></label>
+    <label>Date<input id="tDate" type="date" required></label>
+    <button class="btn" type="submit" id="mSave">Save transaction</button>
+  </form>
+</div>
+<div id="toast"></div>
+<script src="script.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PaisaPilot AI – Student Finance Manager</title>
-<meta name="description" content="PaisaPilot AI: a student finance manager with budgets, savings goals, analytics and an automated insights assistant. Data stays in your browser.">
+<meta name="description" content="PaisaPilot AI: a student finance manager with budgets, savings goals, analytics and an AI budgeting assistant. Your records are stored in your browser.">
 <meta name="theme-color" content="#101827">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%2310B981%27/%3E%3Ctext x=%2732%27 y=%2746%27 font-size=%2740%27 font-weight=%27700%27 text-anchor=%27middle%27 fill=%27%23101827%27%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -103,9 +103,9 @@
 
   <section id="assistant" class="view">
     <div class="card chat">
-      <div class="chat-head"><div class="av">✦</div><div><b>Insights Assistant</b><small>Automated analysis · rule-based, not an AI model</small></div></div>
-      <div class="notice">Answers are calculated by JavaScript from your own transactions, budgets and goals, inside this browser. Nothing is sent anywhere and no API keys are used. It understands common questions, not free-form conversation.</div>
-      <div id="chatLog" class="chatlog"></div>
+      <div class="chat-head"><div class="av">✦</div><div><b>Insights Assistant</b><small>AI-powered by Google Gemini</small></div></div>
+      <div class="notice">When you ask a question, your question and a summary of your data (monthly totals, category spending, budgets, savings goals and your 15 most recent transactions) are sent through this site's server to Google's Gemini API to generate the answer. Answers are AI-generated, can contain mistakes, and are not financial advice.</div>
+      <div id="chatLog" class="chatlog" role="log" aria-live="polite"></div>
       <div id="chips" class="chips"></div>
       <form id="chatForm" class="chatform"><input id="chatInput" placeholder="Ask about your spending, budgets or goals" autocomplete="off" maxlength="200"><button class="btn" type="submit">Send</button></form>
     </div>
